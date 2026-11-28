@@ -44,7 +44,7 @@
               <span class="heat">{{ formatNumber(video.like_score) }}</span>
             </div>
             <strong class="video-title">{{ video.title || '未命名作品' }}</strong>
-            <p>{{ video.title || '暂无作品摘要' }}</p>
+            <p class="video-caption"><b>原视频文案</b>{{ video.original_caption || video.title || '暂无原视频文案' }}</p>
             <div class="video-foot">
               <span>{{ video.created_at ? formatDate(video.created_at) : '已同步' }}</span>
               <span class="likes">● {{ formatNumber(video.like_score) }} 赞</span>
@@ -545,6 +545,7 @@ onBeforeUnmount(stopPolling)
 .video-topline .heat { margin-left: auto; color: var(--accent); font-weight: 700; white-space: nowrap; }
 .video-title { display: -webkit-box; margin-top: 9px; overflow: hidden; color: var(--text); font-size: 14px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .video-item p { display: -webkit-box; margin: 7px 0 0; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.video-caption b { margin-right: 5px; color: #687386; font-size: 11px; }
 .video-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; color: #9aa2b1; font-size: 11px; }
 .video-foot .likes { color: var(--accent); }
 

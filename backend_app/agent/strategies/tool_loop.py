@@ -40,7 +40,10 @@ class ToolLoopExecutionStrategy:
                     "tool_calls": tool_calls,
                 }
             )
+            deferred = None
             for call in tool_calls:
+                if cancelled and cancelled():
+                    raise AgentCancelledError('Agent 任务已取消')
                 function = call.get("function") or {}
                 name = function.get("name") or ""
                 if event:
@@ -50,6 +53,8 @@ class ToolLoopExecutionStrategy:
                     serialized = json.dumps(result, ensure_ascii=False, default=str)
                     if event:
                         event("tool_result", {"step": step, "tool": name, "ok": True})
+                    if isinstance(result, dict) and result.get('delivery') == 'chat_background' and result.get('status') in ('running', 'succeeded'):
+                        deferred = {'content': result['message'], 'steps': step}
                 except Exception as exc:
                     serialized = json.dumps({
                         "error": str(exc), "error_code": getattr(exc, "code", "TOOL_EXECUTION_FAILED"),
@@ -65,4 +70,6 @@ class ToolLoopExecutionStrategy:
                         "content": serialized,
                     }
                 )
+            if deferred:
+                return deferred
         raise ProviderResponseError(f"Tool Agent 达到最大步骤数 {max_steps}，未生成最终结果")

@@ -118,7 +118,8 @@ class AgentRuntime:
 
     def _run_background(self, run_id, agent_key, input_payload, flag):
         from backend_app.common.tool_gateway import ToolExecutionContext, execution_context
-        context_token = execution_context.set(ToolExecutionContext(source="agent", run_id=run_id))
+        context_token = execution_context.set(ToolExecutionContext(
+            source="agent", run_id=run_id, actor_id=input_payload.get('conversationId')))
         def event(event_type, payload=None):
             run_repository.append_event(self.db_path, run_id, event_type, payload)
 

@@ -33,7 +33,6 @@ if errorlevel 1 exit /b 1
   --add-data "myUtils;myUtils" ^
   --add-data "uploader;uploader" ^
   --add-data "utils;utils" ^
-  --add-data "koubo_integration;koubo_integration" ^
   --add-data "sau_backend;sau_backend" ^
   --collect-all playwright ^
   --collect-submodules backend_app ^

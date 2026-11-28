@@ -42,6 +42,8 @@ def pick_analysis_source_text(video):
 def is_douyin_analysis_stale(analysis, video):
     if not analysis:
         return False
+    if analysis.get('analysis_type') == 'transcript':
+        return False  # A spoken hook need not appear in the video's title.
     parsed = parse_douyin_video_analysis(analysis)
     hook = parsed.get("hook") or ""
     summary = parsed.get("summary") or ""

@@ -48,6 +48,7 @@ from backend_app.modules.agent_runs.routes import create_agent_runs_blueprint
 from backend_app.modules.chat.routes import create_chat_blueprint
 from backend_app.modules.chat.service import ChatService
 from backend_app.modules.chat.tools import register_chat_tools
+from backend_app.modules.chat.viral_analysis import ViralAnalysisService
 from backend_app.common.database import ensure_core_tables as ensure_base_tables
 from backend_app.licensing.service import license_registry
 from backend_app.licensing.routes import create_license_blueprint
@@ -375,7 +376,15 @@ agent_tool_registry = build_sunbird_tool_registry(
     extra_tool_names=candidate_search_tool_names,
 )
 register_chat_tools(agent_tool_registry, get_db_path())
-chat_service = ChatService(get_db_path(), BASE_DIR, get_agent_runtime, tool_execution_gateway)
+viral_analysis_service = ViralAnalysisService(
+    get_db_path(), idea_radar_operations, get_agent_runtime,
+    tool_execution_gateway, latest_douyin_cookie_file,
+)
+viral_analysis_service.register(agent_tool_registry)
+chat_service = ChatService(
+    get_db_path(), BASE_DIR, get_agent_runtime, tool_execution_gateway,
+    viral_analysis=viral_analysis_service,
+)
 
 
 app.register_blueprint(
@@ -407,7 +416,7 @@ app.register_blueprint(create_idea_radar_blueprint(
     list_idea_radar_videos, load_idea_radar_video,
     start_idea_radar_pipeline, get_idea_radar_transcript,
 ))
-app.register_blueprint(create_script_generation_blueprint(generate_identity_script))
+app.register_blueprint(create_script_generation_blueprint(generate_identity_script, get_agent_runtime))
 app.register_blueprint(create_materials_blueprint(get_db_path, BASE_DIR))
 app.register_blueprint(create_accounts_blueprint(get_db_path, backend_log))
 app.register_blueprint(create_publish_blueprint(get_db_path, publish_video_payload))

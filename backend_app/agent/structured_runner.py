@@ -45,7 +45,11 @@ def run_codex_cli_structured(prompt, schema, *, base_dir, codex_cmd, codex_model
     resolved_cmd = resolve_executable(codex_cmd, "Codex CLI", Path(base_dir) / "db" / "database.db")
     if log:
         log(f"codex structured path: {resolved_cmd} (configured={codex_cmd})")
-    with tempfile.TemporaryDirectory(prefix="agent-codex-") as tmp_dir:
+    temporary_root = Path(base_dir).resolve() / '.sau-cache' / 'agent-codex'
+    if temporary_root.drive.lower() != 'e:':
+        raise ValueError('Codex 分析临时目录必须位于 E 盘')
+    temporary_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="agent-codex-", dir=temporary_root) as tmp_dir:
         schema_path = Path(tmp_dir) / "schema.json"
         output_path = Path(tmp_dir) / "result.json"
         schema_path.write_text(json.dumps(schema, ensure_ascii=False), encoding="utf-8")

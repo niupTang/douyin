@@ -6,6 +6,10 @@ const crypto = require('crypto')
 const net = require('net')
 const os = require('os')
 
+// Douyin previews can stall with ERR_HTTP2_PING_FAILED on this desktop network.
+// Use HTTP/1.1 for the desktop shell; HTTPS certificate validation stays enabled.
+app.commandLine.appendSwitch('disable-http2')
+
 // Some Windows environments cannot load Chromium's GPU subprocess. Keep the
 // normal hardware-accelerated default, while allowing an explicit CPU-rendered
 // compatibility launch before Electron reaches its ready event.
@@ -179,7 +183,7 @@ function startBackend() {
     })
   } else {
     const python = getPythonCommand(root)
-    const backendEntry = path.join(root, 'sau_koubo_server.py')
+    const backendEntry = path.join(root, 'sau_backend.py')
     writeLog(`Using python backend: ${python} ${backendEntry}`)
     backendProcess = spawn(python, [backendEntry], {
       cwd: root,
@@ -266,10 +270,17 @@ function isAllowedDouyinUrl(rawUrl) {
   }
 }
 
-function openDouyinWindow() {
+async function openDouyinWindow(url = 'https://www.douyin.com/') {
+  const target = new URL(url)
+  if (target.protocol !== 'https:' || target.username || target.password ||
+      (target.port && target.port !== '443') ||
+      !(target.hostname === 'douyin.com' || target.hostname.endsWith('.douyin.com'))) {
+    throw new Error('仅支持 HTTPS 抖音作品或主页链接')
+  }
   if (douyinWindow && !douyinWindow.isDestroyed()) {
     douyinWindow.show()
     douyinWindow.focus()
+    if (douyinView && url !== 'https://www.douyin.com/') await douyinView.webContents.loadURL(target.href)
     return
   }
   douyinWindow = new BaseWindow({
@@ -336,7 +347,7 @@ function openDouyinWindow() {
     douyinCloseView = null
     douyinWindow = null
   })
-  douyinView.webContents.loadURL('https://www.douyin.com/')
+  await douyinView.webContents.loadURL(target.href)
 }
 
 async function syncDouyinSession() {
@@ -362,8 +373,8 @@ function registerDesktopIpc() {
     })
     return result.canceled ? null : result.filePaths[0]
   })
-  ipcMain.handle('sunbird:open-douyin', () => {
-    openDouyinWindow()
+  ipcMain.handle('sunbird:open-douyin', async (_event, url) => {
+    await openDouyinWindow(url)
     return { opened: true }
   })
   ipcMain.handle('sunbird:sync-douyin-session', () => syncDouyinSession())

@@ -176,6 +176,11 @@ def create_benchmark_blueprint(
             return jsonify({"code": 500, "msg": str(e), "data": None}), 500
 
 
+    @blueprint.get('/benchmark/douyin/accounts/<int:account_id>/follower-history')
+    def follower_history(account_id):
+        rows = benchmark_repository.list_follower_history(get_db_path(), account_id)
+        return jsonify({"code": 200, "msg": "success", "data": rows})
+
     @blueprint.route('/benchmark/douyin/accounts/<int:account_id>/sync', methods=['POST'])
     def sync_douyin_benchmark_account(account_id):
         try:

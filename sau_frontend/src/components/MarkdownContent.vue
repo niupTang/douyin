@@ -1,13 +1,30 @@
 <template>
-  <div class="markdown-content" v-html="rendered" />
+  <div class="markdown-content" @click="openLink" @auxclick="openLink" v-html="rendered" />
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import DOMPurify from 'dompurify'
 import { renderMarkdown } from '@/utils/markdown'
+import { useDouyinPreview } from '@/composables/useDouyinPreview'
 
 const props = defineProps({ content: { type: String, default: '' } })
+const { openDouyinPreview } = useDouyinPreview()
+const openLink = (event) => {
+  if (event.type === 'auxclick' && event.button !== 1) return
+  const anchor = event.target.closest?.('a[href]')
+  if (!anchor || !event.currentTarget.contains(anchor)) return
+  try {
+    const url = new URL(anchor.getAttribute('href'))
+    if (url.protocol !== 'https:' || url.username || url.password ||
+        (url.port && url.port !== '443') ||
+        !(url.hostname === 'douyin.com' || url.hostname.endsWith('.douyin.com'))) return
+    event.preventDefault()
+    openDouyinPreview(url.href)
+  } catch {
+    // Leave other links to their normal browser behavior.
+  }
+}
 const rendered = computed(() => DOMPurify.sanitize(renderMarkdown(props.content), {
   USE_PROFILES: { html: true },
   ADD_ATTR: ['target', 'rel'],

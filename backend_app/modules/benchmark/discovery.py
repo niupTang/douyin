@@ -4,6 +4,7 @@ import json
 from backend_app.common import sqlite as sqlite3
 import threading
 import uuid
+from datetime import datetime, timezone
 from contextlib import contextmanager
 
 from myUtils.douyin_benchmark import (
@@ -98,6 +99,7 @@ class CandidateDiscovery:
             for candidate_id, url in queued:
                 try:
                     profile = asyncio.run(self.inspect_account(url, cookie_file=cookie_file, max_videos=max_videos))
+                    profile["followers_observed_at"] = datetime.now(timezone.utc).isoformat()
                     if not profile.get('videos'):
                         raise ValueError('未读取到作品，可能需要登录或验证；请查看主页后重新搜索')
                     with connect(self.get_db_path()) as conn:
@@ -161,6 +163,8 @@ class CandidateDiscovery:
             if row['status'] not in ('ready', 'imported'):
                 raise ValueError('候选账号作品尚未读取成功，不能入库')
             profile = json.loads(row['profile_json'])
+            # Older candidate previews did not store their collection time.
+            profile.setdefault("followers_observed_at", None)
             account_id = repository.upsert_account(self.get_db_path(), row['homepage_url'], normalize_douyin_user_url, connection=conn)
             stats = repository.save_sync(self.get_db_path(), account_id, profile, connection=conn)
             conn.execute("UPDATE benchmark_discovery_candidates SET status='imported',account_id=? WHERE id=?",

@@ -7,7 +7,11 @@ export function useDouyinPreview() {
     if (!url || pending.has(url)) return
     pending.add(url)
     try {
-      await benchmarkApi.openDouyinPreview(url)
+      if (window.sunbirdDesktop?.openDouyin) {
+        await window.sunbirdDesktop.openDouyin(url)
+      } else {
+        await benchmarkApi.openDouyinPreview(url)
+      }
     } catch (error) {
       ElMessage.error(error.response?.data?.msg || error.message || '打开作品失败')
     } finally {

@@ -5,7 +5,7 @@
 本仓库由 Python 后端、Vue/Vite 前端和 Electron 桌面壳组成。
 
 - `sau_backend.py` 仅作为后端启动与应用装配入口；业务逻辑必须按领域拆分到 `backend_app/modules/`，公共配置和数据库能力放在 `backend_app/common/`，智能体能力放在 `backend_app/agent/`。
-- `uploader/` 存放各平台上传实现；`koubo_integration/`、`myUtils/` 和 `utils/` 提供集成与公共能力。
+- `uploader/` 存放各平台上传实现；`myUtils/` 和 `utils/` 提供集成与公共能力。
 - `sau_frontend/src/` 是 Vue 前端源码，按 `views/`、`components/`、`api/`、`stores/` 和 `router/` 组织。
 - `electron/` 存放 Electron 主进程、预加载脚本和 sidecar；`project-video/` 是独立的视频生成项目。
 - `tests/` 存放 pytest 测试，`examples/` 提供平台调用示例，`scripts/` 放构建及维护脚本，`docs/` 放设计文档。
@@ -20,7 +20,7 @@
 - `npm run desktop:dev`：连接开发服务器并启动 Electron。
 - `npm run frontend:build`：构建前端。
 - `npm run desktop:pack`：生成未打包桌面程序；`npm run desktop:dist`：生成安装包。
-- `pytest`：运行全部 Python 测试；可用 `pytest tests/test_koubo_integration.py` 运行单个文件。
+- `pytest`：运行全部 Python 测试；可用 `pytest tests/test_idea_radar.py` 运行单个文件。
 
 ## 编码风格与命名
 

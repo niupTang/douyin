@@ -51,7 +51,12 @@
           </template>
         </el-table-column>
         <el-table-column prop="following_count" label="关注" width="120" />
-        <el-table-column prop="followers_count" label="粉丝" width="140" />
+        <el-table-column label="粉丝" width="140">
+          <template #default="{ row }">
+            <div>{{ row.followers_count ?? '—' }}</div>
+            <el-button link type="primary" @click="openFollowerHistory(row)">粉丝历史</el-button>
+          </template>
+        </el-table-column>
         <el-table-column prop="received_likes_count" label="获赞" width="140" />
         <el-table-column prop="video_count" label="作品" width="140" />
         <el-table-column prop="synced_video_count" label="已同步作品" width="120" />
@@ -98,6 +103,15 @@
         @size-change="accountPage = 1"
       />
     </el-card>
+
+    <el-drawer v-model="historyVisible" :title="(historyAccount?.nickname || '对标作者') + '的粉丝历史'" size="min(460px, 90vw)">
+      <p>按北京时间记录，每天保留最后一次采集到的粉丝数。</p>
+      <el-alert v-if="historyError" type="error" :title="historyError" :closable="false" />
+      <el-table v-else v-loading="historyLoading" :data="historyRows" empty-text="暂无记录，同步作者主页后可查看">
+        <el-table-column prop="day" label="日期" />
+        <el-table-column prop="followers_count" label="粉丝数" />
+      </el-table>
+    </el-drawer>
 
     <el-card v-if="selectedAccount" shadow="never" class="videos-card">
       <template #header>
@@ -324,6 +338,28 @@ watch(() => accounts.value.length, (total) => {
   accountPage.value = Math.min(accountPage.value, lastPage)
 })
 const selectedAccount = ref(null)
+const historyVisible = ref(false)
+const historyAccount = ref(null)
+const historyRows = ref([])
+const historyError = ref('')
+const historyLoading = ref(false)
+let historyRequest = 0
+
+async function openFollowerHistory(account) {
+  const request = ++historyRequest
+  historyAccount.value = account
+  historyRows.value = []
+  historyError.value = ''
+  historyLoading.value = historyVisible.value = true
+  try {
+    const response = await benchmarkApi.getFollowerHistory(account.id)
+    if (request === historyRequest) historyRows.value = response.data
+  } catch {
+    if (request === historyRequest) historyError.value = '读取粉丝历史失败，请关闭后重试'
+  } finally {
+    if (request === historyRequest) historyLoading.value = false
+  }
+}
 const videos = ref([])
 const videosLoading = ref(false)
 const analysisDrawerVisible = ref(false)
@@ -428,7 +464,7 @@ const syncAccount = async (account) => {
 const deleteAccount = async (account) => {
   try {
     await ElMessageBox.confirm(
-      `确定删除“${account.nickname || '该对标账号'}”吗？同时会清空其 ${account.synced_video_count || 0} 条作品以及相关拆解和观点雷达记录。`,
+      `确定删除“${account.nickname || '该对标账号'}”吗？同时会清空其粉丝历史、${account.synced_video_count || 0} 条作品以及相关拆解和观点雷达记录。`,
       '删除对标',
       {
         confirmButtonText: '删除并清空作品',

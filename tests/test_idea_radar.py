@@ -1,8 +1,10 @@
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import sau_backend
+from backend_app.modules.benchmark import repository as benchmark_repository
 
 
 class IdeaRadarPipelineTests(unittest.TestCase):
@@ -26,6 +28,28 @@ class IdeaRadarPipelineTests(unittest.TestCase):
     def test_clean_transcript_removes_repeated_punctuation(self):
         cleaned = sau_backend.clean_transcript_text("第一句。。。。\n  第二句！！！")
         self.assertEqual("第一句。\n第二句！", cleaned)
+
+    def test_video_list_returns_original_caption_from_transcript(self):
+        with TemporaryDirectory(dir=Path(sau_backend.BASE_DIR) / "data") as temp_dir:
+            db_path = Path(temp_dir) / "radar.db"
+            benchmark_repository.ensure_tables(db_path)
+            conn = benchmark_repository.connect(db_path)
+            try:
+                cursor = conn.execute(
+                    "INSERT INTO douyin_benchmark_videos (video_url, title, like_count) VALUES (?, ?, ?)",
+                    ("https://www.douyin.com/video/1", "作品标题", "100"),
+                )
+                conn.execute(
+                    "INSERT INTO douyin_benchmark_video_transcripts (video_id, cleaned_transcript) VALUES (?, ?)",
+                    (cursor.lastrowid, "这是经过识别的完整原视频文案。"),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            videos = benchmark_repository.list_idea_radar_videos(db_path, lambda value: int(value or 0))
+
+        self.assertEqual("这是经过识别的完整原视频文案。", videos[0]["original_caption"])
 
     @patch.object(sau_backend, "update_idea_radar_transcript")
     @patch.object(sau_backend, "run_codex_structured")

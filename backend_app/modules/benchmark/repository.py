@@ -1,4 +1,6 @@
 import json
+import re
+from datetime import datetime, timedelta, timezone
 from backend_app.common import sqlite as sqlite3
 from contextlib import nullcontext
 from pathlib import Path
@@ -39,6 +41,15 @@ def ensure_tables(db_path):
                 "PRAGMA table_info(douyin_benchmark_accounts)"
             ).fetchall()
         }
+        cursor.execute('''
+        CREATE TABLE IF NOT EXISTS douyin_benchmark_follower_days (
+            account_id INTEGER NOT NULL,
+            day TEXT NOT NULL,
+            followers_count TEXT NOT NULL,
+            observed_at TEXT NOT NULL,
+            PRIMARY KEY (account_id, day)
+        )
+        ''')
         if "received_likes_count" not in account_columns:
             cursor.execute(
                 "ALTER TABLE douyin_benchmark_accounts "
@@ -200,6 +211,16 @@ def list_accounts(db_path):
         FROM douyin_benchmark_accounts a
         ORDER BY id DESC
         ''').fetchall()
+    return [dict(row) for row in rows]
+
+
+def list_follower_history(db_path, account_id):
+    ensure_tables(db_path)
+    with connect(db_path) as conn:
+        rows = conn.execute("""
+            SELECT day, followers_count FROM douyin_benchmark_follower_days
+            WHERE account_id = ? ORDER BY day DESC
+        """, (account_id,)).fetchall()
     return [dict(row) for row in rows]
 
 
@@ -454,6 +475,7 @@ def delete_account_cascade(db_path, account_id):
             (account_id,),
         )
         video_count = max(cursor.rowcount, 0)
+        cursor.execute("DELETE FROM douyin_benchmark_follower_days WHERE account_id = ?", (account_id,))
         cursor.execute(
             "DELETE FROM douyin_benchmark_accounts WHERE id = ?",
             (account_id,),
@@ -485,12 +507,16 @@ def save_sync(db_path, account_id, data, *, connection=None):
             "deleted_dirty": 0,
             "scanned": len(data.get("videos") or []),
         }
+        raw_count = data.get("followers_count")
+        count = str(raw_count).strip() if raw_count is not None else ""
+        if not re.fullmatch(r"(?:粉丝\s*)?\d[\d,]*(?:\.\d+)?\s*[万亿wW]?\+?\s*(?:粉丝)?", count):
+            count = None
         cursor.execute('''
         UPDATE douyin_benchmark_accounts
         SET nickname = ?,
             avatar = ?,
             bio = ?,
-            followers_count = ?,
+            followers_count = COALESCE(?, followers_count),
             following_count = ?,
             likes_count = ?,
             received_likes_count = ?,
@@ -505,7 +531,7 @@ def save_sync(db_path, account_id, data, *, connection=None):
             data.get("nickname"),
             data.get("avatar"),
             data.get("bio"),
-            data.get("followers_count"),
+            count,
             data.get("following_count"),
             data.get("likes_count"),
             data.get("received_likes_count"),
@@ -513,6 +539,25 @@ def save_sync(db_path, account_id, data, *, connection=None):
             json.dumps(data.get("raw_data") or {}, ensure_ascii=False),
             account_id
         ))
+        # Absent timestamp means a live sync. Explicit None denotes an undated cached value.
+        observed_at = data.get("followers_observed_at", datetime.now(timezone.utc).isoformat())
+        if cursor.rowcount and count and observed_at:
+            observed = datetime.fromisoformat(observed_at)
+            local = observed.astimezone(timezone(timedelta(hours=8)))
+            cursor.execute("""
+                INSERT INTO douyin_benchmark_follower_days (account_id, day, followers_count, observed_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(account_id, day) DO UPDATE SET
+                    followers_count = excluded.followers_count, observed_at = excluded.observed_at
+                WHERE excluded.observed_at >= douyin_benchmark_follower_days.observed_at
+            """, (account_id, local.date().isoformat(), count, local.isoformat(timespec="microseconds")))
+        if count:
+            cursor.execute("""
+                UPDATE douyin_benchmark_accounts SET followers_count = COALESCE((
+                    SELECT followers_count FROM douyin_benchmark_follower_days
+                    WHERE account_id = ? ORDER BY day DESC LIMIT 1
+                ), followers_count) WHERE id = ?
+            """, (account_id, account_id))
         for video in data.get("videos") or []:
             video_url = video.get("video_url") or ""
             video_title = (video.get("title") or "").strip()
@@ -581,16 +626,22 @@ def list_idea_radar_videos(db_path, parse_metric_number, limit=80):
         limit = max(1, min(int(limit), 200))
     except Exception:
         limit = 80
-    with connect(db_path) as conn:
+    conn = connect(db_path)
+    try:
         rows = conn.execute(
             """
-            SELECT v.*, a.nickname AS account_name
+            SELECT v.*, a.nickname AS account_name,
+                   COALESCE(NULLIF(t.cleaned_transcript, ''), NULLIF(t.raw_transcript, ''), v.title, '')
+                       AS original_caption
             FROM douyin_benchmark_videos v
             LEFT JOIN douyin_benchmark_accounts a ON a.id = v.account_id
+            LEFT JOIN douyin_benchmark_video_transcripts t ON t.video_id = v.id
             WHERE COALESCE(v.title, '') != ''
             ORDER BY v.id DESC
             """
         ).fetchall()
+    finally:
+        conn.close()
 
     videos = []
     for row in rows:
@@ -627,5 +678,7 @@ def save_single_video(db_path, profile):
             combined.update({key: value for key, value in video.items() if value is not None and value != ''})
             videos.append(combined)
         merged['videos'] = videos
+        if profile.get("followers_count") in (None, ""):
+            merged["followers_observed_at"] = None
         stats = save_sync(db_path, account_id, merged, connection=conn)
     return {'id': account_id, 'sync': stats, 'account': profile, 'input_type': 'video'}

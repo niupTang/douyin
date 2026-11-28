@@ -66,9 +66,9 @@ def start_backend(env):
         return None
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     out = open(LOG_DIR / "backend.log", "ab")
-    log(f"启动后端: {PYTHON} sau_koubo_server.py (port {BACKEND_PORT})")
+    log(f"启动后端: {PYTHON} sau_backend.py (port {BACKEND_PORT})")
     proc = subprocess.Popen(
-        [PYTHON, "sau_koubo_server.py"],
+        [PYTHON, "sau_backend.py"],
         cwd=str(PROJECT_DIR),
         env=env,
         stdout=out,

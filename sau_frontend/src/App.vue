@@ -135,7 +135,7 @@ const pageMeta = {
   '/own-content-review': { kicker: 'Review', title: '作品复盘' },
   '/account-diagnosis': { kicker: 'Diagnosis', title: '账号流量诊断' },
   '/material-management': { kicker: 'Assets', title: '素材资产' },
-  '/koubo-studio': { kicker: 'Koubo Studio', title: '口播生产工作台' },
+  '/koubo-studio': { kicker: 'Koubo Studio', title: '口播工作台' },
   '/publish-center': { kicker: 'Publish', title: '发布中心' },
   '/account-management': { kicker: 'Accounts', title: '账号管理' },
   '/data': { kicker: 'Data', title: '数据明细' },

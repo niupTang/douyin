@@ -14,6 +14,8 @@ export const benchmarkApi = {
     return http.get('/benchmark/douyin/accounts')
   },
 
+  getFollowerHistory: (id) => http.get(`/benchmark/douyin/accounts/${id}/follower-history`),
+
   syncDouyinAccount: (id) => {
     return http.post(`/benchmark/douyin/accounts/${id}/sync`)
   },
