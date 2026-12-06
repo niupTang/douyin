@@ -270,10 +270,10 @@ social-auto-upload/
 
 ## 许可证
 
-本项目采用 [NC 非商业许可协议](LICENSE)。
+本项目采用 [Apache License 2.0](LICENSE)。
 
-你可以在非商业目的下学习、研究、修改和分发本项目代码，但不得将本项目或其衍生作品用于任何商业用途。任何商业化使用、商业部署、商业服务、销售、再授权或用于营利性业务场景，均需事先获得项目作者的书面商业授权并支付相应授权费用。
+你可以在遵守 Apache License 2.0 条款的前提下使用、复制、修改和分发本项目，包括商业用途。分发时请保留适用的版权、专利、商标和归属声明，附上许可证副本，并对修改过的文件作出显著说明。
 
-未经授权的商业化使用将被视为侵权行为，项目作者保留追究法律责任、要求停止侵权、赔偿损失并提起诉讼的权利。
+本项目按“现状”提供，不附带任何明示或默示担保。完整条款请参阅 [LICENSE](LICENSE)。
 
 [![Star History Chart](https://api.star-history.com/svg?repos=niupTang/douyin&type=Date)](https://star-history.com/#niupTang/douyin&Date)
