@@ -276,4 +276,4 @@ social-auto-upload/
 
 未经授权的商业化使用将被视为侵权行为，项目作者保留追究法律责任、要求停止侵权、赔偿损失并提起诉讼的权利。
 
-[![Star History Chart](https://api.star-history.com/svg?repos=dreammis/social-auto-upload&type=Date)](https://star-history.com/#dreammis/social-auto-upload&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=niupTang/douyin&type=Date)](https://star-history.com/#niupTang/douyin&Date)
