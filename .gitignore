@@ -204,3 +204,6 @@ release-cli/
 .validation-data/
 .pytest-*/
 .cache/
+
+.sunbird-session-key
+.sunbird-session-key-*

@@ -10,7 +10,7 @@ from backend_app.common.browser_engine import BrowserEngine, BrowserSpec, Browse
 from conf import BASE_DIR
 from utils.base_social_media import set_init_script
 from backend_app.common.browser_engine.shared import on_browser_worker
-from myUtils.douyin_session import resolve_storage_state, session_key
+from myUtils.douyin_session import resolve_storage_state, reuse_visible_douyin_spec, session_key
 from backend_app.common.browser_engine.presentation import prepare_floating_launch
 
 
@@ -298,54 +298,126 @@ async def discover_douyin_benchmark_accounts(
     return results[:limit]
 
 
+CONTENT_CARD_SCRIPT = r"""() => {
+    const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
+    const workUrl = (value) => {
+        try {
+            const url = new URL(value, "https://www.douyin.com");
+            if (url.protocol !== "https:" || !/^(?:[a-z0-9-]+\.)*douyin\.com$/i.test(url.hostname)) return "";
+            const match = url.pathname.match(/^\/(video|note)\/(\d+)\/?$/);
+            if (match) return "https://www.douyin.com/" + match[1] + "/" + match[2];
+            const modalId = url.searchParams.get("modal_id") || "";
+            return url.pathname.startsWith("/search/") && /^\d+$/.test(modalId)
+                ? "https://www.douyin.com/video/" + modalId : "";
+        } catch (_) {
+            return "";
+        }
+    };
+    const authorUrl = (value) => {
+        try {
+            const url = new URL(value, "https://www.douyin.com");
+            return url.protocol === "https:" && /^(?:[a-z0-9-]+\.)*douyin\.com$/i.test(url.hostname)
+                && /^\/user\/[^/]+\/?$/.test(url.pathname)
+                ? "https://www.douyin.com" + url.pathname : "";
+        } catch (_) {
+            return "";
+        }
+    };
+    const count = (value) => {
+        const raw = clean(value);
+        const match = raw.match(/^([\d,.]+)\s*([万亿wW])?\s*(?:点赞|赞)?$/);
+        if (!match) return null;
+        const divisor = match[2] === "亿" ? 100000000 : match[2] ? 10000 : 1;
+        const valueNumber = Number(match[1].replace(/,/g, ""));
+        return Number.isFinite(valueNumber) ? {raw, value: Math.round(valueNumber * divisor)} : null;
+    };
+    const ignored = /^(?:赞|点赞|评论|分享|收藏|打开|播放|更多|视频|图文|已关注|关注|广告|\d{1,2}:\d{2}(?::\d{2})?|\d+[小时前天个周月年]+)$/;
+    const out = [];
+    const seen = new Set();
+    for (const link of document.querySelectorAll("a[href]")) {
+        const url = workUrl(link.getAttribute("href"));
+        if (!url || seen.has(url) || !link.getClientRects().length) continue;
+        let card = link;
+        for (let depth = 0; depth < 5; depth++) {
+            const parent = card.parentElement;
+            if (!parent || /^(BODY|MAIN|HTML)$/.test(parent.tagName)) break;
+            const urls = new Set(Array.from(parent.querySelectorAll("a[href]"), (a) => workUrl(a.getAttribute("href"))).filter(Boolean));
+            if (urls.size !== 1) break;
+            card = parent;
+            if (card.matches("li,[data-e2e='search-result-item'],[data-e2e='search-card']")) break;
+        }
+        const author = Array.from(card.querySelectorAll("a[href]")).find((a) => authorUrl(a.getAttribute("href")));
+        const authorName = clean(author?.innerText).replace(/^@/, "");
+        const lines = (card.innerText || "").split(/\r?\n/).map(clean).filter(Boolean);
+        const desc = card.querySelector("[data-e2e*='desc'],[data-e2e*='title']");
+        const candidates = [desc?.innerText, link.getAttribute("title"), link.getAttribute("aria-label"),
+            ...(link.innerText || "").split(/\r?\n/), ...lines];
+        const title = candidates.map(clean).find((text) =>
+            text.length > 1 && text !== authorName && text !== "@" + authorName &&
+            !text.startsWith("@") && !ignored.test(text) && !count(text)
+        );
+        if (!title) continue;
+        const metricElement = card.querySelector("[data-e2e*='like'],[data-e2e*='digg']");
+        const explicitMetric = metricElement && count(metricElement.innerText);
+        const lineMetric = lines.map(count).find(Boolean);
+        const metric = explicitMetric || lineMetric;
+        const image = link.querySelector("img") || Array.from(card.querySelectorAll("img")).find((img) =>
+            !author?.contains(img)
+        );
+        const cover = image?.currentSrc || image?.src || "";
+        seen.add(url);
+        out.push({video_url: url, title: title.slice(0, 500), cover_url: /^https:\/\//i.test(cover) ? cover : "",
+            like_count: metric?.raw || "", like_count_value: metric?.value ?? null,
+            author_name: authorName, author_url: author ? authorUrl(author.getAttribute("href")) : "",
+            video_type: url.includes("/note/") ? "note" : "video"});
+    }
+    return out;
+}"""
+
+
 @on_browser_worker
 async def search_douyin_content(keywords, cookie_file=None, target_count=50, scroll_rounds=12):
-    """采集抖音综合内容搜索结果，保留页面原始顺序。"""
+    """Search the Douyin works tab and keep the result order shown by Douyin."""
     keyword_list = [item.strip() for item in (keywords or []) if item and item.strip()]
     if not keyword_list:
         raise ValueError("请至少输入一个内容关键词")
     target_count = max(1, min(int(target_count or 50), 100))
     storage_state = resolve_storage_state(cookie_file)
-    spec = collection_browser_spec(storage_state)
-    # Content search previously used Chromium's default user agent.
-    spec.context_options.pop("user_agent", None)
+    spec = reuse_visible_douyin_spec(collection_browser_spec(storage_state))
+    if spec.headless:
+        spec.context_options.pop("user_agent", None)
     engine = BrowserEngine(playwright_factory=async_playwright, init_context=set_init_script)
-    async with engine.session(spec) as (context, page):
-        results = []
-        seen = set()
+    results = []
+    seen = set()
+    async with engine.session(spec) as (_, page):
         for keyword in keyword_list:
-            await page.goto(f"https://www.douyin.com/search/{quote(keyword)}?type=video", wait_until="domcontentloaded", timeout=60000)
-            await page.wait_for_timeout(5000)
-            page_hint = f"{await page.title()} {await page.locator('body').inner_text(timeout=10000)}"
-            if any(token in page_hint for token in ("验证码", "安全验证", "人机验证")):
-                raise RuntimeError("抖音触发了验证码，请先完成登录/验证后再搜索")
-            for _ in range(scroll_rounds + 1):
-                items = await page.evaluate("""() => {
-                  const clean = v => (v || '').replace(/\\s+/g, ' ').trim();
-                  const count = v => { const t = clean(v); const m = t.match(/^([\\d.,]+)\\s*([万wW])?$/); if (!m) return {raw:'', value:null}; return {raw:t, value: Math.round(parseFloat(m[1].replace(/,/g,'')) * (m[2] ? 10000 : 1))}; };
-                  const out = []; const local = new Set();
-                  for (const a of Array.from(document.querySelectorAll('a[href]'))) {
-                    let href = ''; try { const u = new URL(a.href); u.search=''; u.hash=''; href=u.toString(); } catch (_) {}
-                    if (!/douyin\\.com\\/(video|note)\\//.test(href) || local.has(href)) continue;
-                    local.add(href); const card = a.closest('li, div') || a; const img = card.querySelector('img');
-                    const lines = (card.innerText || a.innerText || '').split(/\\n|\\r/).map(clean).filter(Boolean);
-                    const metric = lines.map(count).find(x => x.raw) || {raw:'', value:null};
-                    const title = lines.find(x => x.length > 1 && x.length <= 260 && !count(x).raw && !/^(赞|评论|分享|收藏|打开|播放|更多)$/.test(x)) || '';
-                    const authorLink = Array.from(card.querySelectorAll('a[href]')).find(x => /douyin\\.com\\/user\\//.test(x.href));
-                    out.push({video_url: href, title, cover_url: img?.src || '', like_count: metric.raw, like_count_value: metric.value, author_name: clean(authorLink?.innerText || ''), author_url: authorLink?.href || '', video_type: href.includes('/note/') ? 'note' : 'video'});
-                  } return out;
-                }""")
+            url = f"https://www.douyin.com/search/{quote(keyword, safe='')}?type=video"
+            await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            await page.wait_for_timeout(4200)
+            stagnant_rounds = 0
+            for attempt in range(scroll_rounds + 1):
+                items = await page.evaluate(CONTENT_CARD_SCRIPT)
+                if not items and not results:
+                    hint = f"{await page.title()} {await page.locator('body').inner_text(timeout=10000)}"
+                    if any(word in hint for word in ("验证码", "安全验证", "人机验证", "滑块验证")):
+                        raise RuntimeError("抖音要求安全验证。请打开抖音验证窗口，完成后保存会话，再搜索作品。")
+                    if any(word in hint for word in ("登录后查看更多", "登录后查看搜索结果", "扫码登录抖音")):
+                        raise RuntimeError("抖音要求登录后查看作品。请打开抖音验证窗口，登录并保存会话后再试。")
+                before = len(results)
                 for item in items:
-                    if item.get("video_url") in seen:
+                    if item["video_url"] in seen:
                         continue
-                    if not item.get("title"):
-                        continue
-                    seen.add(item["video_url"]); item["source_rank"] = len(results) + 1; item["source_keyword"] = keyword; results.append(item)
-                    if len(results) >= target_count: break
-                if len(results) >= target_count: break
-                await page.mouse.wheel(0, 2400); await page.wait_for_timeout(1600)
-            if len(results) >= target_count: break
-    return results[:target_count]
+                    seen.add(item["video_url"])
+                    item.update(source_rank=len(results) + 1, source_keyword=keyword)
+                    results.append(item)
+                    if len(results) >= target_count:
+                        return results
+                stagnant_rounds = stagnant_rounds + 1 if len(results) == before else 0
+                if attempt == scroll_rounds or stagnant_rounds >= 3:
+                    break
+                await page.mouse.wheel(0, 2250)
+                await page.wait_for_timeout(1400)
+    return results
 
 
 @on_browser_worker

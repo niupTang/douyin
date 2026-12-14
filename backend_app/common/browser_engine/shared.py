@@ -41,6 +41,10 @@ class SharedContexts:
         self.entries = {}
         self.locks = {}
 
+    def active_context(self, key):
+        entry = self.entries.get(key)
+        return entry[1] if entry and not entry[2]["closed"] else None
+
     async def get(self, engine, spec):
         key = spec.shared_key
         lock = self.locks.setdefault(key, asyncio.Lock())

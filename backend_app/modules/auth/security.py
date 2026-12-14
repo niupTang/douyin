@@ -8,6 +8,13 @@ from flask import jsonify, request
 
 def configure_auth_policy(app, token_serializer, auth_token_max_age, license_registry):
 
+    def auth_failed():
+        return jsonify({
+            "code": 401,
+            "message": "未登录或登录已过期",
+            "data": {"reasonCode": "WORKBENCH_AUTH_REQUIRED"},
+        }), 401
+
     def parse_auth_token():
         auth_header = request.headers.get("Authorization", "")
         if not auth_header.startswith("Bearer "):
@@ -19,7 +26,13 @@ def configure_auth_policy(app, token_serializer, auth_token_max_age, license_reg
             admin = token_serializer.loads(token, max_age=auth_token_max_age)
         except Exception:
             return None
-        return admin if str(admin.get("id") or "").startswith("license:") else None
+        if not isinstance(admin, dict):
+            return None
+        context = license_registry.context()
+        credential_id = context.payload.get("credentialId") if context else None
+        if not credential_id or admin.get("id") != f"license:{credential_id}":
+            return None
+        return admin
 
 
     def auth_required(fn):
@@ -27,7 +40,7 @@ def configure_auth_policy(app, token_serializer, auth_token_max_age, license_reg
         def wrapper(*args, **kwargs):
             admin = parse_auth_token()
             if not admin:
-                return jsonify({"code": 401, "message": "未登录或登录已过期", "data": None}), 401
+                return auth_failed()
             request.current_admin = admin
             return fn(*args, **kwargs)
         return wrapper
@@ -56,7 +69,7 @@ def configure_auth_policy(app, token_serializer, auth_token_max_age, license_reg
             return None
         admin = parse_auth_token()
         if not admin:
-            return jsonify({"code": 401, "message": "未登录或登录已过期", "data": None}), 401
+            return auth_failed()
         request.current_admin = admin
         entitlement = required_entitlement(request.path, request.method)
         if entitlement:

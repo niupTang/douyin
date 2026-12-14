@@ -126,6 +126,14 @@ def ensure_tables(db_path):
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
         ''')
+        cursor.execute("""
+        CREATE TABLE IF NOT EXISTS douyin_content_search_matches (
+            task_id INTEGER NOT NULL REFERENCES douyin_content_search_tasks(id) ON DELETE CASCADE,
+            video_id INTEGER NOT NULL REFERENCES douyin_benchmark_videos(id) ON DELETE CASCADE,
+            source_rank INTEGER NOT NULL,
+            PRIMARY KEY (task_id, video_id)
+        )
+        """)
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_benchmark_videos_source ON douyin_benchmark_videos(source_type, search_task_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_benchmark_videos_title ON douyin_benchmark_videos(title)")
         cursor.execute('''
@@ -296,12 +304,33 @@ def list_search_results(db_path, task_id):
     ensure_tables(db_path)
     with connect(db_path) as conn:
         rows = conn.execute(
-            "SELECT v.*, a.nickname AS account_name FROM douyin_benchmark_videos v "
-            "LEFT JOIN douyin_benchmark_accounts a ON a.id = v.account_id "
-            "WHERE v.search_task_id = ? ORDER BY v.source_rank ASC, v.id ASC",
-            (task_id,),
+            """
+            WITH matches AS (
+                SELECT video_id, source_rank FROM douyin_content_search_matches WHERE task_id = ?
+                UNION ALL
+                SELECT v.id, v.source_rank FROM douyin_benchmark_videos v
+                WHERE v.search_task_id = ? AND NOT EXISTS (
+                    SELECT 1 FROM douyin_content_search_matches m
+                    WHERE m.task_id = ? AND m.video_id = v.id
+                )
+            )
+            SELECT v.*, a.nickname AS account_name, m.source_rank AS matched_rank,
+                   t.keyword AS matched_keyword
+            FROM matches m JOIN douyin_benchmark_videos v ON v.id = m.video_id
+            JOIN douyin_content_search_tasks t ON t.id = ?
+            LEFT JOIN douyin_benchmark_accounts a ON a.id = v.account_id
+            ORDER BY m.source_rank ASC, v.id ASC
+            """,
+            (task_id, task_id, task_id, task_id),
         ).fetchall()
-    return [dict(row) for row in rows]
+    results = []
+    for row in rows:
+        item = dict(row)
+        item["search_task_id"] = task_id
+        item["source_keyword"] = item.pop("matched_keyword")
+        item["source_rank"] = item.pop("matched_rank")
+        results.append(item)
+    return results
 
 
 def list_all_videos(db_path, keyword=None, source_type=None, limit=200):
@@ -328,24 +357,58 @@ def save_search_results(db_path, task_id, keyword, videos):
     ensure_tables(db_path)
     inserted = 0
     with sqlite3.connect(Path(db_path)) as conn:
-        for video in videos:
+        conn.execute("BEGIN IMMEDIATE")
+        for index, video in enumerate(videos, 1):
             url = video.get("video_url")
             if not url:
                 continue
-            existing = conn.execute("SELECT id FROM douyin_benchmark_videos WHERE video_url = ? LIMIT 1", (url,)).fetchone()
+            rank = video.get("source_rank") or index
+            existing = conn.execute(
+                "SELECT id FROM douyin_benchmark_videos WHERE video_url = ? ORDER BY id LIMIT 1",
+                (url,),
+            ).fetchone()
             if existing:
+                video_id = existing[0]
                 conn.execute(
-                    "UPDATE douyin_benchmark_videos SET search_task_id = COALESCE(search_task_id, ?), source_keyword = COALESCE(source_keyword, ?), "
-                    "source_rank = COALESCE(source_rank, ?), author_name = COALESCE(author_name, ?), author_url = COALESCE(author_url, ?), "
-                    "like_count = COALESCE(like_count, ?), like_count_value = COALESCE(like_count_value, ?) WHERE id = ?",
-                    (task_id, keyword, video.get("source_rank"), video.get("author_name"), video.get("author_url"), video.get("like_count"), video.get("like_count_value"), existing[0]),
+                    """
+                    UPDATE douyin_benchmark_videos SET
+                        search_task_id = COALESCE(search_task_id, ?),
+                        source_keyword = COALESCE(source_keyword, ?),
+                        source_rank = COALESCE(source_rank, ?),
+                        author_name = COALESCE(NULLIF(author_name, ''), ?),
+                        author_url = COALESCE(NULLIF(author_url, ''), ?),
+                        cover_url = COALESCE(NULLIF(cover_url, ''), ?),
+                        like_count = COALESCE(NULLIF(like_count, ''), ?),
+                        like_count_value = COALESCE(like_count_value, ?)
+                    WHERE id = ?
+                    """,
+                    (task_id, keyword, rank, video.get("author_name"), video.get("author_url"),
+                     video.get("cover_url"), video.get("like_count"), video.get("like_count_value"), video_id),
                 )
-                continue
+            else:
+                cursor = conn.execute(
+                    """
+                    INSERT INTO douyin_benchmark_videos (
+                        account_id, video_url, title, cover_url, like_count, raw_data,
+                        source_type, source_keyword, search_task_id, source_rank, author_name,
+                        author_url, author_sec_uid, video_type, like_count_value
+                    ) VALUES (NULL, ?, ?, ?, ?, ?, 'content_search', ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (url, video.get("title"), video.get("cover_url"), video.get("like_count"),
+                     json.dumps(video, ensure_ascii=False), keyword, task_id, rank,
+                     video.get("author_name"), video.get("author_url"), video.get("author_sec_uid"),
+                     video.get("video_type") or "video", video.get("like_count_value")),
+                )
+                video_id = cursor.lastrowid
+                inserted += 1
             conn.execute(
-                "INSERT INTO douyin_benchmark_videos (account_id, video_url, title, cover_url, like_count, raw_data, source_type, source_keyword, search_task_id, source_rank, author_name, author_url, author_sec_uid, video_type, like_count_value) VALUES (NULL, ?, ?, ?, ?, ?, 'content_search', ?, ?, ?, ?, ?, ?, ?, ?)",
-                (url, video.get("title"), video.get("cover_url"), video.get("like_count"), json.dumps(video, ensure_ascii=False), keyword, task_id, video.get("source_rank"), video.get("author_name"), video.get("author_url"), video.get("author_sec_uid"), video.get("video_type") or "video", video.get("like_count_value")),
+                """
+                INSERT INTO douyin_content_search_matches(task_id, video_id, source_rank)
+                VALUES (?, ?, ?)
+                ON CONFLICT(task_id, video_id) DO UPDATE SET source_rank = excluded.source_rank
+                """,
+                (task_id, video_id, rank),
             )
-            inserted += 1
         conn.commit()
     return inserted
 

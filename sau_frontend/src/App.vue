@@ -22,7 +22,7 @@
         </el-menu-item>
         <el-menu-item index="/benchmark-management">
           <el-icon><Aim /></el-icon>
-          <template #title>抖音对标管理</template>
+          <template #title>对标</template>
         </el-menu-item>
         <el-menu-item index="/benchmark-search">
           <el-icon><Search /></el-icon>
@@ -47,6 +47,10 @@
         <el-menu-item index="/koubo-studio">
           <el-icon><VideoCamera /></el-icon>
           <template #title>口播工作台</template>
+        </el-menu-item>
+        <el-menu-item index="/video-projects">
+          <el-icon><Film /></el-icon>
+          <template #title>剪辑成片</template>
         </el-menu-item>
         <el-menu-item index="/publish-center">
           <el-icon><Upload /></el-icon>
@@ -102,6 +106,7 @@ import {
   ArrowDown,
   Bell,
   DataAnalysis,
+  Film,
   Fold,
   HomeFilled,
   Picture,
@@ -131,6 +136,7 @@ const pageMeta = {
   '/account-diagnosis': { kicker: 'Diagnosis', title: '账号流量诊断' },
   '/material-management': { kicker: 'Assets', title: '素材资产' },
   '/koubo-studio': { kicker: 'Koubo Studio', title: '口播生产工作台' },
+  '/video-projects': { kicker: 'Video Projects', title: '剪辑成片' },
   '/publish-center': { kicker: 'Publish', title: '发布中心' },
   '/account-management': { kicker: 'Accounts', title: '账号管理' },
   '/data': { kicker: 'Data', title: '数据明细' },
@@ -170,7 +176,7 @@ const logout = async () => {
   position: sticky;
   top: 0;
   height: 100vh;
-  overflow: hidden;
+  overflow-y: auto;
   border-right: 1px solid #e6e8ec;
   background: rgba(255, 255, 255, 0.76);
   backdrop-filter: blur(16px);
@@ -239,10 +245,7 @@ const logout = async () => {
 }
 
 .sidebar-note {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
-  left: 14px;
+  margin: 0 14px 14px;
   padding: 14px;
   border: 1px solid #e5e7eb;
   border-radius: 8px;

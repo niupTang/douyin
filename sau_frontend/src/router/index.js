@@ -37,6 +37,11 @@ const routes = [
     component: MaterialManagement
   },
   {
+    path: '/video-projects',
+    name: 'VideoProjects',
+    component: () => import('../views/VideoProjects.vue')
+  },
+  {
     path: '/publish-center',
     name: 'PublishCenter',
     component: PublishCenter

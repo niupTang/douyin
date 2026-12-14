@@ -352,6 +352,13 @@ async function syncDouyinSession() {
   return response.json()
 }
 
+let licenseOperations = Promise.resolve()
+function queueLicenseOperation(operation) {
+  const result = licenseOperations.then(operation)
+  licenseOperations = result.catch(() => {})
+  return result
+}
+
 function registerDesktopIpc() {
   ipcMain.handle('sunbird:get-pi-settings', () => loadPiSettings())
   ipcMain.handle('sunbird:save-pi-settings', (_event, settings) => savePiSettings(settings))
@@ -369,10 +376,10 @@ function registerDesktopIpc() {
     return { opened: true }
   })
   ipcMain.handle('sunbird:sync-douyin-session', () => syncDouyinSession())
-  ipcMain.handle('sunbird:license-status', () => getLicenseStatus())
-  ipcMain.handle('sunbird:license-activate', (_event, code) => activateLicense(code))
-  ipcMain.handle('sunbird:license-refresh', () => refreshLicense())
-  ipcMain.handle('sunbird:license-deactivate', () => deactivateLicense())
+  ipcMain.handle('sunbird:license-status', () => queueLicenseOperation(getLicenseStatus))
+  ipcMain.handle('sunbird:license-activate', (_event, code) => queueLicenseOperation(() => activateLicense(code)))
+  ipcMain.handle('sunbird:license-refresh', () => queueLicenseOperation(refreshLicense))
+  ipcMain.handle('sunbird:license-deactivate', () => queueLicenseOperation(deactivateLicense))
 }
 
 function getLicenseStatePath() {
@@ -627,7 +634,7 @@ app.whenReady().then(async () => {
     dialog.showErrorBox('后端启动超时', '本地服务未能在 30 秒内启动，请查看 desktop.log。')
   }
   if (ready) {
-    try { await refreshLicense() } catch (error) { writeLog(`License bootstrap failed: ${error.message}`) }
+    try { await queueLicenseOperation(refreshLicense) } catch (error) { writeLog(`License bootstrap failed: ${error.message}`) }
   }
   createWindow()
 

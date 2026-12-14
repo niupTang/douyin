@@ -104,13 +104,24 @@ def create_benchmark_blueprint(
 
     @blueprint.route('/benchmark/douyin/content-search', methods=['POST'])
     def create_douyin_content_search():
-        payload = request.get_json() or {}
-        keyword = str(payload.get('keyword') or '').strip()
-        if not keyword:
-            return jsonify({"code": 400, "msg": "请填写内容关键词", "data": None}), 400
-        target_count = max(10, min(int(payload.get('targetCount') or payload.get('target_count') or 50), 100))
+        payload = request.get_json(silent=True)
+        keyword = payload.get("keyword") if isinstance(payload, dict) else None
+        if not isinstance(keyword, str) or not 1 <= len(keyword.strip()) <= 160:
+            return jsonify({"code": 400, "msg": "请输入 1 到 160 字的作品关键词", "data": None}), 400
+        keyword = keyword.strip()
+        try:
+            target_count = int(payload.get("targetCount", payload.get("target_count", 30)))
+        except (TypeError, ValueError):
+            target_count = 0
+        if not 10 <= target_count <= 100:
+            return jsonify({"code": 400, "msg": "作品数量须为 10 到 100", "data": None}), 400
+        cookie_file = latest_douyin_cookie_file()
         task_id = benchmark_repository.create_search_task(get_db_path(), keyword, target_count)
-        thread = threading.Thread(target=run_douyin_content_search_task, args=(task_id, keyword, target_count, latest_douyin_cookie_file()), daemon=True)
+        thread = threading.Thread(
+            target=run_douyin_content_search_task,
+            args=(task_id, keyword, target_count, cookie_file),
+            daemon=True,
+        )
         thread.start()
         return jsonify({"code": 200, "msg": "success", "data": {"task_id": task_id, "status": "pending"}}), 200
 

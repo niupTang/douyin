@@ -1,5 +1,4 @@
 import os
-import secrets
 import json
 import sys
 import threading
@@ -39,6 +38,7 @@ from backend_app.modules.accounts import repository as account_repository
 from backend_app.modules.accounts.routes import create_accounts_blueprint
 from backend_app.modules.dashboard.routes import create_dashboard_blueprint
 from backend_app.modules.materials.routes import create_materials_blueprint
+from backend_app.modules.codex_video_projects.routes import create_codex_video_blueprint
 from backend_app.modules.runtime_logs import RuntimeLogService
 from backend_app.modules.settings.routes import create_legacy_ai_settings_blueprint
 from backend_app.agent.structured_runner import call_hermes_structured as legacy_generate
@@ -54,12 +54,13 @@ from backend_app.modules.benchmark.discovery import create_candidate_discovery
 from backend_app.modules.runtime.routes import create_runtime_blueprint
 from backend_app.modules.auth.routes import create_auth_blueprint
 from backend_app.modules.auth.security import configure_auth_policy
+from backend_app.modules.auth.session_signing import load_session_signing_key
 
 
 idea_radar_job_registry = IdeaRadarJobRegistry()
 runtime_log_service = RuntimeLogService(BASE_DIR)
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.environ.get("SAU_SECRET_KEY") or secrets.token_hex(32)
+app.config["SECRET_KEY"] = load_session_signing_key(BASE_DIR)
 AUTH_TOKEN_MAX_AGE = int(os.environ.get("SAU_AUTH_TOKEN_MAX_AGE", str(7 * 24 * 60 * 60)))
 token_serializer = URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="sau-local-auth")
 
@@ -361,6 +362,7 @@ app.register_blueprint(create_idea_radar_blueprint(
 ))
 app.register_blueprint(create_script_generation_blueprint(generate_identity_script))
 app.register_blueprint(create_materials_blueprint(get_db_path, BASE_DIR))
+app.register_blueprint(create_codex_video_blueprint(BASE_DIR, app.config["SECRET_KEY"]))
 app.register_blueprint(create_accounts_blueprint(get_db_path, backend_log))
 app.register_blueprint(create_publish_blueprint(get_db_path, publish_video_payload))
 app.register_blueprint(create_dashboard_blueprint(get_db_path, ensure_publish_records_table))
