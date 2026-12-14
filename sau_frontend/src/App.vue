@@ -44,10 +44,6 @@
           <el-icon><Picture /></el-icon>
           <template #title>素材资产</template>
         </el-menu-item>
-        <el-menu-item index="/koubo-studio">
-          <el-icon><VideoCamera /></el-icon>
-          <template #title>口播工作台</template>
-        </el-menu-item>
         <el-menu-item index="/video-projects">
           <el-icon><Film /></el-icon>
           <template #title>剪辑成片</template>
@@ -119,7 +115,6 @@ import {
   TrendCharts,
   Upload,
   User,
-  VideoCamera
 } from '@element-plus/icons-vue'
 
 const route = useRoute()
@@ -135,7 +130,6 @@ const pageMeta = {
   '/own-content-review': { kicker: 'Review', title: '作品复盘' },
   '/account-diagnosis': { kicker: 'Diagnosis', title: '账号流量诊断' },
   '/material-management': { kicker: 'Assets', title: '素材资产' },
-  '/koubo-studio': { kicker: 'Koubo Studio', title: '口播生产工作台' },
   '/video-projects': { kicker: 'Video Projects', title: '剪辑成片' },
   '/publish-center': { kicker: 'Publish', title: '发布中心' },
   '/account-management': { kicker: 'Accounts', title: '账号管理' },

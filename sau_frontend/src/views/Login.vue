@@ -3,7 +3,7 @@
     <section class="license-panel">
       <div class="brand-lock">
         <div class="brand-mark">S</div>
-        <div><strong>Sunbird OS</strong><span>本地内容决策与口播工作台</span></div>
+        <div><strong>Sunbird OS</strong><span>本地内容创作与复盘工作台</span></div>
       </div>
 
       <div class="license-copy">

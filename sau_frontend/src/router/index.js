@@ -12,7 +12,6 @@ import OwnContentReview from '../views/OwnContentReview.vue'
 import AccountDiagnosis from '../views/AccountDiagnosis.vue'
 import Login from '../views/Login.vue'
 import AgentModels from '../views/AgentModels.vue'
-import KouboStudio from '../views/KouboStudio.vue'
 
 const routes = [
   {
@@ -85,8 +84,7 @@ const routes = [
   },
   {
     path: '/koubo-studio',
-    name: 'KouboStudio',
-    component: KouboStudio
+    redirect: '/video-projects'
   },
   {
     path: '/about',
